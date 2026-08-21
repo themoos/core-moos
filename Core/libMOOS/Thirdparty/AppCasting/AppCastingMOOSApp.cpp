@@ -20,6 +20,7 @@
 /* Boston, MA 02111-1307, USA.                                   */
 /*****************************************************************/
 
+#include <algorithm>
 #include <iostream>
 #include "MOOS/libMOOS/Thirdparty/AppCasting/AppCastingMOOSApp.h"
 
@@ -46,11 +47,23 @@ AppCastingMOOSApp::AppCastingMOOSApp()
   m_last_report_time         = 0;
   m_last_report_time_appcast = 0;
   m_iterate_start_time       = 0;
-  m_term_report_interval = 0.4;
+  m_term_report_interval     = 0.5;
 
   m_term_reporting  = true;
   m_new_run_warning = false;
   m_new_cfg_warning = false;
+
+  // If "log" stdio is posted. If "file" stdio goes to a file.
+  m_app_logging   = "off";
+  m_deprecated_ok = false;
+
+  m_comms_policy = "open";
+  m_comms_policy_config = "open";
+
+  m_lcast_duration = 0;  // Amt time the request for lcast is honored
+  m_lcast_tstart = 0;    // UTC time at which request was received
+  m_lcast_thresh = 0;    // Threshold for gap to be reported
+  m_lcast_isdue = false; // If time or threshold criteria are met
 }
 
 //----------------------------------------------------------------
@@ -61,8 +74,47 @@ bool AppCastingMOOSApp::Iterate()
   m_iteration++;
   m_curr_time = MOOSTime();
 
+  if(m_app_logging == "log") {
+
+    // Part 1: Put together the report from the PREVIOUS iteration
+    string str_log;
+    if(m_iteration == 1)
+      str_log = "iter=1,log=";
+    if(m_app_logging_info != "")
+      str_log = m_app_logging_info + ",";
+
+
+    str_log += m_cout.str();
+    // Replace all newline chars with "!@#"
+    char rs_char = 30;
+    std::replace(str_log.begin(), str_log.end(), '\n', rs_char);
+    size_t index = 0;
+    string rs_str(1, rs_char);
+    while(true) {
+      index = str_log.find(rs_str, index);
+      if(index == std::string::npos)
+	break;
+      str_log.replace(index, 1, "!@#");
+      index += 3;
+    }
+
+    // Part 2: Publish the report
+    Notify("APP_LOG", str_log);
+
+    // Part 3: Create the base message for the next iteration
+    m_cout.str("");
+    m_cout << "iter=" << m_iteration +1 << ",log=";
+    m_app_logging_info = "";
+  }
+
+  double elapsed = m_curr_time - m_lcast_tstart;
+  if(elapsed < m_lcast_duration)
+    m_lcast_isdue = true;
+  else
+    m_lcast_isdue = false;
+
   // Handle the construction of the ITER_GAP
-  if(m_last_iterate_time != 0) {
+  if(m_lcast_isdue && (m_last_iterate_time != 0)) {
     double app_freq = GetAppFreq();
     if(app_freq > 0) {
       double app_gap = 1.0 / app_freq;
@@ -87,13 +139,15 @@ void AppCastingMOOSApp::PostReport(const string& directive)
 {
   m_ac.setIteration(m_iteration);
 
-  double app_freq = GetAppFreq();
-  if(app_freq > 0) {
-    double app_gap = 1.0 / app_freq;
-    double iter_len = MOOSTime() - m_iterate_start_time;
-    string app_name = MOOSToUpper((const string&)(m_sMOOSName));
-    string var = app_name + "_ITER_LEN";
-    Notify(var,  (iter_len / app_gap));
+  if(m_lcast_isdue) {
+    double app_freq = GetAppFreq();
+    if(app_freq > 0) {
+      double app_gap = 1.0 / app_freq;
+      double iter_len = MOOSTime() - m_iterate_start_time;
+      string app_name = MOOSToUpper((const string&)(m_sMOOSName));
+      string var = app_name + "_ITER_LEN";
+      Notify(var,  (iter_len / app_gap));
+    }
   }
 
   if(m_time_warp <= 0)
@@ -163,15 +217,90 @@ void AppCastingMOOSApp::PostReport(const string& directive)
 }
 
 //----------------------------------------------------------------
-// Procedure: OnStartUp
+// Procedure: OnStartUp()
 
 bool AppCastingMOOSApp::OnStartUp()
 {
+  preOnStartUp();
   return(OnStartUpDirectives());
 }
 
 //----------------------------------------------------------------
-// Procedure: OnStartUpDirectives
+// Procedure: preOnStartUp()
+//      Note: Do this prior to OnStartUp in case stdout has been
+//            redirected, it will catch all the startup output.
+
+void AppCastingMOOSApp::preOnStartUp()
+{
+  STRING_LIST sParams;
+  string config_block = GetAppName();
+  m_MissionReader.GetConfiguration(config_block, sParams);
+
+  m_MissionReader.GetValue("COMMUNITY", m_host_community);
+
+  STRING_LIST::iterator p;
+  for(p=sParams.begin(); p!=sParams.end(); ++p) {
+    string line  = *p;
+    string param = MOOSToUpper(MOOSChomp(line, "="));
+    string value = line;
+    string lvalue = value;
+    MOOSToLower(lvalue);
+    MOOSTrimWhiteSpace(param);
+    MOOSTrimWhiteSpace(value);
+
+    if(param == "COMMS_POLICY") {
+      if((lvalue != "open") && (lvalue != "lean") && (lvalue != "dire"))
+	reportConfigWarning("Invalid comms_policy: " + value);
+      else {
+	m_comms_policy = lvalue;
+	m_comms_policy_config = lvalue;
+      }
+    }
+    else if(param == "APP_LOGGING") {
+      if(lvalue == "true")
+	lvalue = "log";
+      if((lvalue == "log") || (lvalue == "file") || (lvalue == "off"))
+	m_app_logging = lvalue;
+      else
+	reportConfigWarning("Invalid APP_LOGGING: " + value);
+    }
+
+    else if(param == "DEPRECATED_OK") {
+      if(lvalue == "true")
+	m_deprecated_ok = true;
+      else if(lvalue == "false")
+	m_deprecated_ok = false;
+      else
+	reportConfigWarning("Invalid DEPRECATED_OK: " + value);
+    }
+  }
+
+  if(m_app_logging == "log") {
+    cout << "Terminal output being re-directed to app_logging..." << endl;
+    std::cout.rdbuf(m_cout.rdbuf());
+  }
+
+  if(deprecated() && !m_deprecated_ok) {
+    string msg1 = GetAppName() + " is deprecated.";
+    string msg2 = "Set deprecated_ok = true to silence deprecation warning.";
+    reportRunWarning(msg1);
+    reportRunWarning(msg2);
+    if(m_deprecated_alt != "")
+      reportRunWarning("The supported alternative is: " + m_deprecated_alt);
+  }
+
+#if 0
+  else if(m_app_logging == "file") {
+    string filename = ("cout_" + m_host_community + "_" + m_sMOOSName);
+    MOOSToLower(filename);
+    m_outfile = std::ofstream(filename.c_str());
+    std::cout.rdbuf(m_outfile.rdbuf()); //redirect std::cout to out.txt!
+  }
+#endif
+}
+
+//----------------------------------------------------------------
+// Procedure: OnStartUpDirectives()
 
 bool AppCastingMOOSApp::OnStartUpDirectives(string directives)
 {
@@ -251,7 +380,6 @@ bool AppCastingMOOSApp::OnStartUpDirectives(string directives)
 
     cout << "+++++++++++++++++++++++++++++++++++++++++++++++++" << endl;
     cout << "param =  " << param << endl;
-    cout << "+++++++++++++++++++++++++++++++++++++++++++++++++" << endl;      
 
     if(param == "TERM_REPORT_INTERVAL") {
       if(!MOOSIsNumeric(value))
@@ -315,7 +443,7 @@ bool AppCastingMOOSApp::OnStartUpDirectives(string directives)
   // If so, set m_term_reporting to false.
   if(!MOOSStrCmp(term_reporting, "true") && (isatty(1) == 0))
     m_term_reporting = false;
-  
+
   return(return_value);
 }
 
@@ -325,6 +453,9 @@ bool AppCastingMOOSApp::OnStartUpDirectives(string directives)
 void AppCastingMOOSApp::RegisterVariables()
 {
   m_Comms.Register("APPCAST_REQ", 0);
+  m_Comms.Register("LOADCAST_REQ", 0);
+  m_Comms.Register("TERM_REPORT_INTERVAL", 0);
+  m_Comms.Register("COMMS_POLICY", 0);
 }
 
 //----------------------------------------------------------------
@@ -341,6 +472,25 @@ bool AppCastingMOOSApp::OnNewMail(MOOSMSG_LIST &NewMail)
       handleMailAppCastRequest(msg.GetString());
       p = NewMail.erase(p);
     }
+    else if(msg.GetKey() == "LOADCAST_REQ") {
+      handleMailLoadCastRequest(msg.GetString());
+      p = NewMail.erase(p);
+    }
+    else if(msg.GetKey() == "COMMS_POLICY") {
+      string sval = msg.GetString();
+      MOOSToLower(sval);
+      bool ok = handleMailCommsPolicy(sval);
+      if(!ok)
+	reportRunWarning("Unhandled COMMS_POLICY:" + sval);
+      p = NewMail.erase(p);
+    }
+    else if(msg.GetKey() == "TERM_REPORT_INTERVAL") {
+      double dval = msg.GetDouble();
+      m_term_report_interval = dval;
+      if(m_term_report_interval < 0.4)
+	m_term_report_interval = 0.4;
+      p = NewMail.erase(p);
+    }
     else if(msg.GetKey() == "_async_timing")
       p = NewMail.erase(p);
     else
@@ -350,7 +500,7 @@ bool AppCastingMOOSApp::OnNewMail(MOOSMSG_LIST &NewMail)
 }
 
 //----------------------------------------------------------------
-// Procedure: handleMailAppCastRequest
+// Procedure: handleMailAppCastRequest()
 //   Example: str = node=henry,         (name of this community)
 //                  app=pHostInfo,      (name of this app)
 //                  duration=10,        (lifespan of the request)
@@ -401,7 +551,61 @@ void AppCastingMOOSApp::handleMailAppCastRequest(const string& str)
 }
 
 //----------------------------------------------------------------
-// Procedure: appcastRequested
+// Procedure: handleMailLoadCastRequest()
+//   Example: str = app=pHelmIvP,       (name of this app)
+//                  duration=10,        (lifespan of the request)
+//                  thresh=2            (ratio, 0 means all)
+
+void AppCastingMOOSApp::handleMailLoadCastRequest(const string& str)
+{
+  string s_app;
+  string s_duration;
+  string s_thresh;
+
+  string request = str;
+  while(request != "") {
+    string pair = MOOSChomp(request, ",");
+    string param = MOOSToUpper(MOOSChomp(pair, "="));
+    string value = pair;
+    MOOSTrimWhiteSpace(param);
+    MOOSTrimWhiteSpace(value);
+
+    if(param == "APP")
+      s_app = value;
+    else if(param == "DURATION")
+      s_duration = value;
+    else if(param == "THRESH")
+      s_thresh = value;
+  }
+
+  // app must match this app, cannot be empty string. Or specified app
+  // is set to "all".
+
+  bool handle = false;
+  if(s_app == GetAppName())
+    handle = true;
+  if((s_app == "all") || (s_app == "any"))
+    handle = true;
+
+  if(!handle)
+    return;
+
+  double d_duration = atof(s_duration.c_str());
+  d_duration = (d_duration < 0) ? 0 : d_duration;
+  d_duration = (d_duration > 30) ? 30 : d_duration;
+
+  // A thresh of zero means report will not be witheld due to low
+  // load. Otherwise load must exceed thresh.
+  double d_thresh = atof(s_thresh.c_str());
+  d_thresh = (d_thresh < 0) ? 0 : d_thresh;
+
+  m_lcast_duration = d_duration;
+  m_lcast_tstart   = m_curr_time;
+  m_lcast_thresh   = d_thresh;
+}
+
+//----------------------------------------------------------------
+// Procedure: appcastRequested()
 //      Note: Check all possible subscribers (keys) to see if any one of 
 //            them has an appcast request that hasn't expired. All it 
 //            takes is one, and the appcast is thereby warranted.
@@ -438,9 +642,6 @@ void AppCastingMOOSApp::reportEvent(const string& str)
 {
   double timestamp = m_curr_time - m_start_time;
   m_ac.event(str, timestamp);
-
-  cout << "reportEvent: max_event: " << m_ac.getMaxEvents() << endl;
-
 }
 
 //----------------------------------------------------------------
@@ -448,6 +649,9 @@ void AppCastingMOOSApp::reportEvent(const string& str)
 
 void AppCastingMOOSApp::reportConfigWarning(const string& str)
 {
+  if(str == "")
+    return;
+
   m_new_cfg_warning = true;
   m_ac.cfgWarning(str);
 }
@@ -457,12 +661,16 @@ void AppCastingMOOSApp::reportConfigWarning(const string& str)
 
 void AppCastingMOOSApp::reportUnhandledConfigWarning(const string& orig)
 {
+  if(orig == "")
+    return;
+
   string orig_copy = orig;
   string param = MOOSToUpper(MOOSChomp(orig_copy, "="));
   MOOSTrimWhiteSpace(param);
-  if((param == "APPTICK")      || (param == "COMMSTICK")            ||
-     (param == "MAXAPPTICK")   || (param == "TERM_REPORT_INTERVAL") ||
-     (param == "MAX_APPCAST_EVENTS"))
+  if((param == "APPTICK")    || (param == "APP_LOGGING")          ||
+     (param == "MAXAPPTICK") || (param == "TERM_REPORT_INTERVAL") ||
+     (param == "COMMSTICK")  || (param == "MAX_APPCAST_EVENTS")   ||
+     (param == "DEPRECATED_OK"))
     return;
 
   reportConfigWarning("Unhandled config line: " + orig);
@@ -473,6 +681,8 @@ void AppCastingMOOSApp::reportUnhandledConfigWarning(const string& orig)
 
 bool AppCastingMOOSApp::reportRunWarning(const string& str)
 {
+  if(str == "")
+    return(false);
   m_new_run_warning = true;
   m_ac.runWarning(str);
   return(false);
@@ -510,4 +720,31 @@ unsigned int AppCastingMOOSApp::getWarningCount(const string& filter) const
     total += m_ac.getRunWarningCount();
 
   return(total);
+}
+
+//----------------------------------------------------------------
+// Procedure: handleMailCommsPolicy()
+
+bool AppCastingMOOSApp::handleMailCommsPolicy(const string& str)
+{
+  // Sanity check valid policy
+  if((str != "open") && (str != "lean") && (str != "dire"))
+    return(false);
+
+  // Cannot have open policy if original param config is stricter
+  if(str == "open") {
+    if((m_comms_policy_config == "lean") ||
+       (m_comms_policy_config == "dire"))
+	return(true);
+  }
+
+  // Cannot have lean policy if original param config is dire
+  if(str == "lean") {
+    if(m_comms_policy_config == "dire")
+      return(false);
+  }
+
+  m_comms_policy = str;
+
+  return(true);
 }
