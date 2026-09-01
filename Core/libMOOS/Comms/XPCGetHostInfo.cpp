@@ -30,6 +30,8 @@
 //////////////////////////    END_GPL    //////////////////////////////////
 #include "MOOS/libMOOS/Comms/XPCGetHostInfo.h"
 
+#include <cstring>
+
 
 XPCGetHostInfo::XPCGetHostInfo(const char *_sHost, hostType _type)
 {
@@ -57,7 +59,14 @@ XPCGetHostInfo::XPCGetHostInfo(const char *_sHost, hostType _type)
             throw exceptObject;
         }
 
-        hostPtr = gethostbyaddr((char *)&netAddr, sizeof(netAddr), AF_INET);
+        //the length must be that of an AF_INET address (4 bytes).  Passing
+        //sizeof(netAddr) is wrong wherever in_addr_t is wider than in_addr,
+        //and glibc simply refuses the lookup in that case.
+        struct in_addr inAddr;
+        memset(&inAddr, 0, sizeof(inAddr));
+        inAddr.s_addr = netAddr;
+
+        hostPtr = gethostbyaddr((char *)&inAddr, sizeof(inAddr), AF_INET);
         if (hostPtr == NULL)
         {
             XPCException exceptObject("Error Getting Host By Address");

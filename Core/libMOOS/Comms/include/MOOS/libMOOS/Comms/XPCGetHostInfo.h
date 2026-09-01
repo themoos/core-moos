@@ -41,8 +41,12 @@
     #error "Looks like the build scripts didn't set the platform type"
 #endif
     
-#ifndef in_addr_t
-    #define in_addr_t unsigned long
+//in_addr_t is a typedef, not a macro, so a plain #ifndef always fires and
+//would redefine it as an 8 byte type on LP64.  Only Windows really lacks it.
+#ifdef _WIN32
+    #ifndef in_addr_t
+        #define in_addr_t unsigned long
+    #endif
 #endif
 
 enum hostType {NAME, ADDRESS};

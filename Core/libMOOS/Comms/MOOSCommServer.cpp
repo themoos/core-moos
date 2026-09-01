@@ -471,7 +471,7 @@ bool CMOOSCommServer::ListenLoop()
 
 			if(!m_bDisableNameLookUp)
 			{
-				pNewSocket = m_pListenSocket->Accept(sClientName);
+				pNewSocket = m_pListenSocket->Accept(sClientName,sizeof(sClientName));
 			}
 			else
 			{

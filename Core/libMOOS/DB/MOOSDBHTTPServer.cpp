@@ -132,7 +132,7 @@ bool CMOOSDBHTTPServer::Listen()
             m_pListenSocket->vListen();
             
             //let them in the door
-            XPCTcpSocket * pNewSocket = m_pListenSocket->Accept(sClientName);
+            XPCTcpSocket * pNewSocket = m_pListenSocket->Accept(sClientName,sizeof(sClientName));
 
             //make a new handler object
             CHTTPConnection * pNewConnection = new CHTTPConnection(pNewSocket,m_pMOOSComms,m_pMOOSCommsLock);
