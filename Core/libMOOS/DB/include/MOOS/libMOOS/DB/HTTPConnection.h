@@ -147,7 +147,8 @@ public:
 
 
     /** simple constructor*/
-    CHTTPConnection(XPCTcpSocket* pNewSocket,CMOOSCommClient* pMOOSComms,CMOOSLock* pMOOSCommsLock);
+    CHTTPConnection(XPCTcpSocket* pNewSocket,CMOOSCommClient* pMOOSComms,CMOOSLock* pMOOSCommsLock,
+                    bool bAllowPoke = false);
 
     /** start the connection processing...*/
     bool Run();
@@ -197,6 +198,10 @@ protected:
     CMOOSThread m_ServeThread; 
     /** Socket which hold the Connection */
     XPCTcpSocket* m_pSocket;
+
+    /** may this connection write to the DB?  Off unless the mission file
+     * turns it on: the web server asks for no credential of any kind. */
+    bool m_bAllowPoke;
     
     /** name of focus variable (empty for whole site request)*/
     std::string m_sFocusVariable;

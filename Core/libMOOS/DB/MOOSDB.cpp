@@ -323,7 +323,14 @@ bool CMOOSDB::Run(int argc,  char * argv[] )
 
 	//if either the mission file or command line have set a webserver port then launch one
 	if(nWebServerPort>0)
-		m_pWebServer.reset(new CMOOSDBHTTPServer(GetDBPort(), nWebServerPort));
+	{
+		//the web server has no authentication of any kind, so writing to the
+		//DB through it has to be asked for explicitly
+		bool bAllowPoke = false;
+		m_MissionReader.GetValue("WEBSERVERALLOWPOKE",bAllowPoke);
+
+		m_pWebServer.reset(new CMOOSDBHTTPServer(GetDBPort(), nWebServerPort, bAllowPoke));
+	}
 
 	double dfClientTimeout = 5.0;
 	m_MissionReader.GetValue("ClientTimeout",dfClientTimeout);

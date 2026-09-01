@@ -95,7 +95,8 @@ public:
 
 CHTTPConnection::CHTTPConnection(XPCTcpSocket * pSocket,
                                  CMOOSCommClient* pMOOSComms,
-                                 CMOOSLock* pMOOSCommsLock):m_pSocket(pSocket),m_pMOOSComms(pMOOSComms),m_pMOOSCommsLock(pMOOSCommsLock)
+                                 CMOOSLock* pMOOSCommsLock,
+                                 bool bAllowPoke):m_pSocket(pSocket),m_pMOOSComms(pMOOSComms),m_pMOOSCommsLock(pMOOSCommsLock),m_bAllowPoke(bAllowPoke)
 {
 
 }
@@ -304,6 +305,16 @@ std::string Decode(std::string Text)
 
 bool CHTTPConnection::HandlePoke(std::string sPokeURL)
 {
+    //writing to the DB over HTTP is off unless the mission file asks for it.
+    //This server asks for no credential of any kind, so a GET which sets a
+    //mission variable is available to anybody who can reach the port.
+    if(!m_bAllowPoke)
+    {
+        MOOSTrace("HTTP poke refused: set WEBSERVERALLOWPOKE = true in the"
+                  " mission file to enable writing over HTTP\n");
+        return false;
+    }
+
     //& seperates fields, + is space,
     std::map<std::string,std::string> Token2ValMap;
     while(!sPokeURL.empty())
@@ -457,7 +468,9 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
                 {
                     CHTMLTag Form(wp,"FORM","action='/"+m_sFocusVariable+"'");
 
-                    std::string sControl = MOOSFormat("<input name=NewValue value=\"%s\">",Msg.GetAsString().c_str());
+                    std::string sControl = m_bAllowPoke
+                        ? MOOSFormat("<input name=NewValue value=\"%s\">",Msg.GetAsString().c_str())
+                        : Msg.GetAsString();
                     wp<<CHTMLTag::Print("TD","",sControl);
                 }
 
@@ -468,7 +481,8 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
             }
         }
 
-        wp<<CHTMLTag::Print("p","","edit value box and press return to poke (set) this variable");  
+        if(m_bAllowPoke)
+            wp<<CHTMLTag::Print("p","","edit value box and press return to poke (set) this variable");  
 
     }
     else
@@ -551,7 +565,8 @@ bool CHTTPConnection::BuildFullDBWebPageContents( std::ostringstream & wp,MOOSMS
     wp<<CHTMLTag::Print("p","","Click on a name column for individual variable pages. <A href = /> refresh </A>");
 
 
-    //make a Poke table
+    //make a Poke table, but only if writing over HTTP has been enabled
+    if(m_bAllowPoke)
     {
         //wp<<CHTMLTag::Print("h2","","Poke");
 
@@ -575,6 +590,12 @@ bool CHTTPConnection::BuildFullDBWebPageContents( std::ostringstream & wp,MOOSMS
         }
 
         wp<<CHTMLTag::Print("p","","Add a new MOOS variable or change an existing one");
+    }
+    else
+    {
+        wp<<CHTMLTag::Print("p","","This server is read only."
+                            "  Set WEBSERVERALLOWPOKE = true in the mission"
+                            " file to allow writing over HTTP.");
     }
 
         
