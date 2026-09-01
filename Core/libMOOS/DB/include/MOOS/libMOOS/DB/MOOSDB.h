@@ -30,6 +30,7 @@
 #define MOOSDBH
 
 #include <string>
+#include <set>
 #include <map>
 #include <memory>
 
@@ -135,6 +136,15 @@ protected:
 private:
     std::string m_sDBName;
     std::string m_sCommunityName;
+
+    /** client names which are allowed to publish on behalf of somebody else,
+     * i.e. the relays.  Every other client has its source and community
+     * replaced with the identity it handshook with. */
+    std::set<std::string> m_RelayClients;
+
+    /** is this client allowed to preserve a foreign source and community? */
+    bool IsRelayClient(const std::string & sClient);
+
     CMOOSFileReader m_MissionReader;
     int m_nPort;
     double m_dfStartTime;
