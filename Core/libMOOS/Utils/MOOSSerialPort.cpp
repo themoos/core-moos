@@ -564,7 +564,10 @@ bool CMOOSSerialPort::GetTelegram(std::string &sTelegram,double dfTimeOut,double
     int nRead =            0;              //total number of chars read
     
     
-    while ((dfTimeWaited<dfTimeOut) && nRead<TELEGRAM_LEN)
+    //stop one short of the end of the buffer: on a complete reply the code
+    //below writes a terminating NUL at pData[nRead], so nRead must never
+    //reach TELEGRAM_LEN
+    while ((dfTimeWaited<dfTimeOut) && nRead<TELEGRAM_LEN-1)
     {
         int nGrabbed = 0;
         
@@ -625,7 +628,9 @@ bool CMOOSSerialPort::GetTelegramOrAccumulate(std::string &sTelegram,double dfTi
     double dfInterval = 0.01;             //10ms
     
     
-    while ((dfTimeWaited<dfTimeOut) && nTelegramBufferRead<TELEGRAM_LEN)
+    //as above, leave room for the terminating NUL written at
+    //telegramBuffer[nTelegramBufferRead]
+    while ((dfTimeWaited<dfTimeOut) && nTelegramBufferRead<TELEGRAM_LEN-1)
     {
         int nGrabbed = 0;
         
@@ -667,7 +672,17 @@ bool CMOOSSerialPort::GetTelegramOrAccumulate(std::string &sTelegram,double dfTi
             }            
         }
     }
-    
+
+    //the accumulator is static.  If it filled without ever seeing a terminator
+    //the while condition above would be false for ever and this port could
+    //never read again, so discard the partial telegram instead.
+    if(nTelegramBufferRead>=TELEGRAM_LEN-1)
+    {
+        MOOSTrace("telegram buffer full with no terminator - discarding %d bytes\n",
+                  nTelegramBufferRead);
+        nTelegramBufferRead = 0;
+    }
+
     return false;
 }
 
