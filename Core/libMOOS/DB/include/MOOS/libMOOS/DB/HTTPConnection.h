@@ -40,6 +40,12 @@ class CMOOSLock;
 
 
 
+//limits on a single request.  Everything here is read from an unauthenticated
+//client, so none of it may be allowed to grow without bound.
+#define MOOS_HTTP_MAX_LINE      8192    //bytes in one request line or header
+#define MOOS_HTTP_MAX_HEADERS   64      //header lines after the request line
+#define MOOS_HTTP_READ_TIMEOUT  5       //seconds of silence before giving up
+
 class CHTTPConnection
 {
 public:

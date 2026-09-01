@@ -134,18 +134,8 @@ bool CMOOSDBHTTPServer::Listen()
             //let them in the door
             XPCTcpSocket * pNewSocket = m_pListenSocket->Accept(sClientName);
 
-            //make a new handler object
-            CHTTPConnection * pNewConnection = new CHTTPConnection(pNewSocket,m_pMOOSComms,m_pMOOSCommsLock);
-
-            //let it run and service the client as it sees fit
-            //this is a non blocking call allowing the server to 
-            //dal with other requests
-            pNewConnection->Run();
-            
-            //store this connection
-            m_Connections.push_back(pNewConnection);  
-
-            //look to clean up here..
+            //reap finished handlers first, so the count below reflects what is
+            //really still in flight
             std::list<CHTTPConnection*>::iterator q = m_Connections.begin();
             while( q!=m_Connections.end())
             {
@@ -161,6 +151,29 @@ bool CMOOSDBHTTPServer::Listen()
                     ++q;
                 }
             }
+
+            //every live connection costs a thread and a file descriptor in
+            //this process, so refuse rather than accumulate
+            if(m_Connections.size()>=MOOS_HTTP_MAX_CONNECTIONS)
+            {
+                MOOSTrace("HTTP server at its connection limit (%d)"
+                          " - dropping a client\n",
+                          MOOS_HTTP_MAX_CONNECTIONS);
+                pNewSocket->vCloseSocket();
+                delete pNewSocket;
+                continue;
+            }
+
+            //make a new handler object
+            CHTTPConnection * pNewConnection = new CHTTPConnection(pNewSocket,m_pMOOSComms,m_pMOOSCommsLock);
+
+            //let it run and service the client as it sees fit
+            //this is a non blocking call allowing the server to 
+            //dal with other requests
+            pNewConnection->Run();
+            
+            //store this connection
+            m_Connections.push_back(pNewConnection);  
 
 
         }
