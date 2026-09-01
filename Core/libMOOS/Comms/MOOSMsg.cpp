@@ -41,6 +41,7 @@
 #include <cmath>
 #include <limits>
 #include <cstring>
+#include <stdexcept>
 
 using namespace std;
 
@@ -439,6 +440,14 @@ int CMOOSMsg::Serialize(unsigned char *pBuffer, int nLen, bool bToStream)
 
             return -1;
         }
+        catch(const std::exception & e)
+        {
+            //deserialising untrusted bytes must never let a standard library
+            //exception escape into the server's accept loop
+            MOOSTrace("exception : CMOOSMsg::Serialize failed: %s\n ",e.what());
+
+            return -1;
+        }
 
     }
     return m_nLength;
@@ -452,6 +461,12 @@ int CMOOSMsg::GetLength()
 
 bool CMOOSMsg::CanSerialiseN(int N)
 {
+    //N is a length read from the wire when deserialising.  A negative value
+    //passes the arithmetic below but is then widened to a huge size_t by the
+    //caller, so refuse it here.
+    if(N<0)
+        return false;
+
     return      (m_pSerializeBuffer-m_pSerializeBufferStart)+N<=m_nSerializeBufferLen;
 }
 
