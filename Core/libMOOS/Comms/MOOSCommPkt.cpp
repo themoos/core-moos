@@ -96,6 +96,15 @@ bool CMOOSCommPkt::OnBytesWritten(unsigned char * /*PositionWrittento*/,int nDat
                 m_nMsgLen = SwapByteOrder<int> (m_nMsgLen);
             }
 
+            //a packet shorter than the fixed header cannot be parsed: with
+            //a declared length of 4..7 GetBytesRequired() returns 0 or less
+            //and the packet is treated as complete while only the 4 byte
+            //length field has been read.  Serialize() then reads the message
+            //count from beyond the end of the stream.
+            if (m_nMsgLen < MOOS_PKT_MIN_LENGTH) {
+                return false;
+            }
+
             if(!InflateTo(m_nMsgLen))
                 return false;
         }

@@ -41,6 +41,10 @@
 #define MOOS_PROTOCOL_STRING "ELKS CAN'T DANCE 2/8/10"
 #define MOOS_PKT_DEFAULT_SPACE 32768
 
+//the smallest packet which can be parsed: the 4 byte total length, the
+//4 byte message count and the 1 byte compression flag
+#define MOOS_PKT_MIN_LENGTH (2*(int)sizeof(int)+1)
+
 
 /** This class is part of MOOS's internal transport mechanism. It any number of CMOOSMsg's
 can be packed into a CMOOSCommPkt and sent in one lump between a CMOOSCommServer and CMOOSCommClient
