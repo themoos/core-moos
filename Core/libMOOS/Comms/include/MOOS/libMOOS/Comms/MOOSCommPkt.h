@@ -41,6 +41,14 @@
 #define MOOS_PROTOCOL_STRING "ELKS CAN'T DANCE 2/8/10"
 #define MOOS_PKT_DEFAULT_SPACE 32768
 
+//the largest packet the wire format is allowed to declare.  The length is
+//read from an untrusted peer and used directly as an allocation size, so
+//it needs a documented ceiling.  256MB is far above any real MOOS packet;
+//define MOOS_PKT_MAX_LENGTH before including this header to change it.
+#ifndef MOOS_PKT_MAX_LENGTH
+#define MOOS_PKT_MAX_LENGTH (256*1024*1024)
+#endif
+
 
 /** This class is part of MOOS's internal transport mechanism. It any number of CMOOSMsg's
 can be packed into a CMOOSCommPkt and sent in one lump between a CMOOSCommServer and CMOOSCommClient

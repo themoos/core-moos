@@ -36,6 +36,7 @@
 
 #include <iostream>
 #include <cstring>
+#include <new>
 
 
 using namespace std;
@@ -68,7 +69,14 @@ bool CMOOSCommPkt::InflateTo(int nNewStreamSize) {
         return true;
     }else{
 
-        unsigned char * t = new unsigned char [nNewStreamSize];
+        //the size asked for comes from the wire.  A failed allocation must not
+        //escape as an uncaught std::bad_alloc and take the process down with it
+        unsigned char * t = NULL;
+        try {
+            t = new unsigned char [nNewStreamSize];
+        } catch (const std::bad_alloc &) {
+            return false;
+        }
         memcpy(t, m_pStream,m_nByteCount);
         delete [] m_pStream;
         m_pStream=t;
@@ -94,6 +102,13 @@ bool CMOOSCommPkt::OnBytesWritten(unsigned char * /*PositionWrittento*/,int nDat
             //look to swap byte order if this machine is Big End in
             if (!IsLittleEndian()) {
                 m_nMsgLen = SwapByteOrder<int> (m_nMsgLen);
+            }
+
+            //the declared length is attacker controlled and is used directly
+            //as an allocation size.  Refuse an implausible packet rather than
+            //committing the memory for it.
+            if (m_nMsgLen > MOOS_PKT_MAX_LENGTH) {
+                return false;
             }
 
             if(!InflateTo(m_nMsgLen))
