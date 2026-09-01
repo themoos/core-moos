@@ -66,7 +66,12 @@ public:
 
     // Accepts a connecting client.  The address of the connected client is stored in the
     // parameter
-    XPCTcpSocket *Accept(char *_sHost = NULL);
+    //_nHostSize is the size of the _sHost buffer.  It is needed because the
+    //name written there comes from a reverse DNS lookup, i.e. from whoever
+    //controls the PTR record for the connecting address, and can be 253
+    //characters long.  A caller which passes 0 keeps the old call shape and
+    //receives the numeric address only, which is bounded by INET_ADDRSTRLEN.
+    XPCTcpSocket *Accept(char *_sHost = NULL, size_t _nHostSize = 0);
 
     // Listens to connecting clients
     void vListen(int _iNumPorts = -1);

@@ -79,7 +79,23 @@ void XPCTcpSocket::vConnect(const char *_sHost)
     }
 }
 
-XPCTcpSocket *XPCTcpSocket::Accept(char *_sHost)
+static void CopyHostName(char * pDest, size_t nDestSize, const char * pSrc)
+{
+    if (pDest == NULL || nDestSize == 0)
+        return;
+
+    if (pSrc == NULL)
+    {
+        pDest[0] = '\0';
+        return;
+    }
+
+    strncpy(pDest, pSrc, nDestSize - 1);
+    pDest[nDestSize - 1] = '\0';
+}
+
+
+XPCTcpSocket *XPCTcpSocket::Accept(char *_sHost, size_t _nHostSize)
 {
     short int iNewSocket;   // Stores the new socket file descriptor
     
@@ -103,23 +119,36 @@ XPCTcpSocket *XPCTcpSocket::Accept(char *_sHost)
     {
         // Get the ascii representation of the address
         char *sAddress = inet_ntoa((struct in_addr)clientAddress.sin_addr);
-        
-#if !defined(MOOS_DISABLE_XPCTCP_NAME_LOOKUP)
-        // Get the host name given the address
-        try
-        {
-            XPCGetHostInfo getHostInfo(sAddress, ADDRESS);
-            // Store the host name
-            strcpy(_sHost, getHostInfo.sGetHostName());
-        }
-        catch(XPCException & e)
+
+        // A caller which did not say how big its buffer is gets the numeric
+        // address and nothing else.  That is bounded by INET_ADDRSTRLEN,
+        // whereas the reverse DNS name below is chosen by whoever owns the
+        // PTR record for the connecting address and can be 253 characters.
+        if (_nHostSize == 0)
         {
             strcpy(_sHost, sAddress);
-            printf("INFO: %s using numeric address %s\n",e.sGetException(),_sHost);
         }
+        else
+        {
+#if !defined(MOOS_DISABLE_XPCTCP_NAME_LOOKUP)
+            // Get the host name given the address
+            try
+            {
+                XPCGetHostInfo getHostInfo(sAddress, ADDRESS);
+                // Store the host name.  This is remote controlled data: it is
+                // whatever the owner of the PTR record for the connecting
+                // address published, so it must never be copied unbounded.
+                CopyHostName(_sHost, _nHostSize, getHostInfo.sGetHostName());
+            }
+            catch(XPCException & e)
+            {
+                CopyHostName(_sHost, _nHostSize, sAddress);
+                printf("INFO: %s using numeric address %s\n",e.sGetException(),_sHost);
+            }
 #else
-        strcpy(_sHost, sAddress);
+            CopyHostName(_sHost, _nHostSize, sAddress);
 #endif
+        }
     }
     
     // Create and return the new XPCTcpSocket object
