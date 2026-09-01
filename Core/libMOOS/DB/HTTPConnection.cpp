@@ -40,6 +40,30 @@
 #include "MOOS/libMOOS/DB/HTTPConnection.h"
 #include <sstream>
 
+//Everything the DB holds arrives from an unauthenticated MOOS client: the
+//variable name, its value, the publishing process name and the community name
+//are all attacker controlled.  None of it may reach the page as markup.
+static std::string HTMLEscape(const std::string & sIn)
+{
+    std::string sOut;
+    sOut.reserve(sIn.size());
+
+    for(std::string::const_iterator q = sIn.begin(); q!=sIn.end(); ++q)
+    {
+        switch(*q)
+        {
+        case '&':  sOut += "&amp;";  break;
+        case '<':  sOut += "&lt;";   break;
+        case '>':  sOut += "&gt;";   break;
+        case '"':  sOut += "&quot;"; break;
+        case '\'': sOut += "&#39;";  break;
+        default:   sOut += *q;       break;
+        }
+    }
+
+    return sOut;
+}
+
 class CHTMLTag
 {
 private:
@@ -430,8 +454,8 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
     // tell user what they are looking at
     wp<<CHTMLTag::Print("H1","ALIGN=middle",
         MOOSFormat("\"%s\" in MOOSDB : %s ",
-        m_sFocusVariable.c_str(),
-        m_pMOOSComms->GetDescription().c_str()));
+        HTMLEscape(m_sFocusVariable).c_str(),
+        HTMLEscape(m_pMOOSComms->GetDescription()).c_str()));
 
 
     CMOOSMsg Msg;
@@ -455,16 +479,16 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
             {
                 CHTMLTag Row(wp,"TR");
                 {
-                    CHTMLTag Form(wp,"FORM","action='/"+m_sFocusVariable+"'");
+                    CHTMLTag Form(wp,"FORM","action='/"+HTMLEscape(m_sFocusVariable)+"'");
 
-                    std::string sControl = MOOSFormat("<input name=NewValue value=\"%s\">",Msg.GetAsString().c_str());
+                    std::string sControl = MOOSFormat("<input name=NewValue value=\"%s\">",HTMLEscape(Msg.GetAsString()).c_str());
                     wp<<CHTMLTag::Print("TD","",sControl);
                 }
 
                 wp<<CHTMLTag::Print("TD","",MOOSFormat("%.3f",Msg.GetTime()));
                 wp<<CHTMLTag::Print("TD","",MOOSFormat("%.3f",Msg.m_dfVal2));
-                wp<<CHTMLTag::Print("TD","",Msg.GetSource());
-                wp<<CHTMLTag::Print("TD","",Msg.GetCommunity());
+                wp<<CHTMLTag::Print("TD","",HTMLEscape(Msg.GetSource()));
+                wp<<CHTMLTag::Print("TD","",HTMLEscape(Msg.GetCommunity()));
             }
         }
 
@@ -473,7 +497,7 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
     }
     else
     {
-        wp<<CHTMLTag::Print("H2","ALIGN=middle,TEXT=red",MOOSFormat("The variable %s does not exist in this DB!",m_sFocusVariable.c_str()));
+        wp<<CHTMLTag::Print("H2","ALIGN=middle,TEXT=red",MOOSFormat("The variable %s does not exist in this DB!",HTMLEscape(m_sFocusVariable).c_str()));
     }
 
     //add a refresh button
@@ -481,7 +505,7 @@ bool CHTTPConnection::BuildSingleVariableWebPageContents( std::ostringstream & w
 
 
     wp<<CHTMLTag::Print("A","href = /","home");
-    wp<<CHTMLTag::Print("A","href = /"+m_sFocusVariable,"refresh");
+    wp<<CHTMLTag::Print("A","href = /"+HTMLEscape(m_sFocusVariable),"refresh");
        
 
     return true;
@@ -491,7 +515,7 @@ bool CHTTPConnection::BuildFullDBWebPageContents( std::ostringstream & wp,MOOSMS
 {
 
     // tell user what they are looking at
-    wp<<CHTMLTag::Print("H1","ALIGN=middle","Contents of MOOSDB : "+m_pMOOSComms->GetDescription());
+    wp<<CHTMLTag::Print("H1","ALIGN=middle","Contents of MOOSDB : "+HTMLEscape(m_pMOOSComms->GetDescription()));
     
     {
         CHTMLTag Table(wp,"TABLE","BORDER=1 WIDTH=\"80%\" ");
@@ -535,13 +559,13 @@ bool CHTTPConnection::BuildFullDBWebPageContents( std::ostringstream & wp,MOOSMS
             }
           
             CHTMLTag Row(wp,"TR");
-            wp<<CHTMLTag::Print("TD","valign=\"left\"",CHTMLTag::Print("A","href = /"+rMsg.GetName(),rMsg.GetName()));
+            wp<<CHTMLTag::Print("TD","valign=\"left\"",CHTMLTag::Print("A","href = /"+HTMLEscape(rMsg.GetName()),HTMLEscape(rMsg.GetName())));
             wp<<CHTMLTag::Print("TD","valign=\"left\"",MOOSFormat("%.3f",rMsg.GetTime()));
             wp<<CHTMLTag::Print("TD","valign=\"left\"",MOOSFormat("%s",sT.c_str() ) );
             wp<<CHTMLTag::Print("TD","valign=\"left\"",MOOSFormat("%.3f",rMsg.m_dfVal2));
-            wp<<CHTMLTag::Print("TD","valign=\"left\"",rMsg.GetSource());
-            wp<<CHTMLTag::Print("TD","valign=\"left\"",rMsg.GetCommunity());
-            wp<<CHTMLTag::Print("TD","valign=\"left\" style=\"WORD-BREAK:BREAK-ALL\"",rMsg.GetAsString().c_str());
+            wp<<CHTMLTag::Print("TD","valign=\"left\"",HTMLEscape(rMsg.GetSource()));
+            wp<<CHTMLTag::Print("TD","valign=\"left\"",HTMLEscape(rMsg.GetCommunity()));
+            wp<<CHTMLTag::Print("TD","valign=\"left\" style=\"WORD-BREAK:BREAK-ALL\"",HTMLEscape(rMsg.GetAsString()));
 
         }
 
@@ -595,6 +619,12 @@ bool CHTTPConnection::SendHeader()
 {
       SendLine("HTTP/1.1 200 OK");
       SendLine("Content-Type: text/html; charset=ISO-8859-1");
+      //these pages carry no script or style of their own, so the strictest
+      //policy is also the correct one, and it is a second line of defence
+      //behind the escaping above
+      SendLine("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+      SendLine("X-Content-Type-Options: nosniff");
+      SendLine("Referrer-Policy: no-referrer");
       SendLine(MOOSFormat("Content-Length: %lu",m_sWebPage.size()));
       SendLine("");
 
