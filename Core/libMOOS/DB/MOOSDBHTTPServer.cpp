@@ -38,14 +38,14 @@
 
 bool _DUMMYMOOSCB(void *){return true;}
 
-CMOOSDBHTTPServer::CMOOSDBHTTPServer(long lDBPort)
+CMOOSDBHTTPServer::CMOOSDBHTTPServer(long lDBPort, bool bAllowPoke)
 {
-    Initialise(lDBPort, DEFAULT_WEBSERVER_PORT);
+    Initialise(lDBPort, DEFAULT_WEBSERVER_PORT, bAllowPoke);
 }
 
-CMOOSDBHTTPServer::CMOOSDBHTTPServer(long lDBPort, long lWebServerPort)
+CMOOSDBHTTPServer::CMOOSDBHTTPServer(long lDBPort, long lWebServerPort, bool bAllowPoke)
 {
-    Initialise(lDBPort, lWebServerPort);
+    Initialise(lDBPort, lWebServerPort, bAllowPoke);
 }
 
 CMOOSDBHTTPServer::~CMOOSDBHTTPServer(void)
@@ -57,9 +57,10 @@ CMOOSDBHTTPServer::~CMOOSDBHTTPServer(void)
 }
 
 
-void CMOOSDBHTTPServer::Initialise(long lDBPort, long lWebServerPort)
+void CMOOSDBHTTPServer::Initialise(long lDBPort, long lWebServerPort, bool bAllowPoke)
 {
     m_lWebServerPort = lWebServerPort;
+    m_bAllowPoke = bAllowPoke;
 
     //make a new comms client to reach the DB   
     m_pMOOSComms = new CMOOSCommClient;
@@ -87,6 +88,9 @@ void CMOOSDBHTTPServer::DoBanner()
 {
     MOOSTrace("\n*****************************************************\n");
     MOOSTrace("  serving webpages HTTP on http://%s:%d\n" ,m_pMOOSComms->GetLocalIPAddress().c_str(),int(m_lWebServerPort));
+    MOOSTrace("  writing to the DB over HTTP is %s\n",
+              m_bAllowPoke ? "ENABLED (WEBSERVERALLOWPOKE = true) - this server"
+                             " has no authentication" : "disabled");
     MOOSTrace("*****************************************************\n");
 }
 
@@ -135,7 +139,7 @@ bool CMOOSDBHTTPServer::Listen()
             XPCTcpSocket * pNewSocket = m_pListenSocket->Accept(sClientName);
 
             //make a new handler object
-            CHTTPConnection * pNewConnection = new CHTTPConnection(pNewSocket,m_pMOOSComms,m_pMOOSCommsLock);
+            CHTTPConnection * pNewConnection = new CHTTPConnection(pNewSocket,m_pMOOSComms,m_pMOOSCommsLock,m_bAllowPoke);
 
             //let it run and service the client as it sees fit
             //this is a non blocking call allowing the server to 

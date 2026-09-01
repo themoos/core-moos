@@ -39,11 +39,11 @@ public:
 
     /**simple constructor - just give it the port of the DB to contact
     it assumes localhost.  Sets Web server port to default (9080) */
-    CMOOSDBHTTPServer(long lDBPort);
+    CMOOSDBHTTPServer(long lDBPort, bool bAllowPoke = false);
 
     /**this constructor allows the web server port to specified in
     addition to the DB Port */
-    CMOOSDBHTTPServer(long lDBPort, long lWebServerPort);
+    CMOOSDBHTTPServer(long lDBPort, long lWebServerPort, bool bAllowPoke = false);
     
     virtual ~CMOOSDBHTTPServer(void);
 
@@ -57,7 +57,7 @@ public:
 private:
 
     /**start everything up*/
-    void Initialise(long lDBPort, long lWebServerPort);
+    void Initialise(long lDBPort, long lWebServerPort, bool bAllowPoke);
 
     /**print warm fuzzies*/
     void DoBanner();
@@ -67,6 +67,9 @@ private:
 
     /**web server port*/
     long m_lWebServerPort;
+
+    /** does this server accept writes over HTTP?  Off by default. */
+    bool m_bAllowPoke;
 
     /**thread to execute Listen()*/
     CMOOSThread m_ListenThread;
