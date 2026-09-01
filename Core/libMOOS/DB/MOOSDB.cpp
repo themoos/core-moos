@@ -314,6 +314,19 @@ bool CMOOSDB::Run(int argc,  char * argv[] )
     P.GetVariable("--moos_port",m_nPort);
     
     ///////////////////////////////////////////////////////////
+    //which clients are allowed to publish on behalf of somebody else?  Only
+    //the relays, which forward traffic that really did originate elsewhere.
+    std::string sRelayClients = "pShare,pMOOSBridge";
+    m_MissionReader.GetValue("RelayClients",sRelayClients);
+    while(!sRelayClients.empty())
+    {
+        std::string sName = MOOSChomp(sRelayClients,",");
+        MOOSTrimWhiteSpace(sName);
+        if(!sName.empty())
+            m_RelayClients.insert(sName);
+    }
+
+    ///////////////////////////////////////////////////////////
     //is there an indication in the mission file that a webserver should run?
 
     int  nWebServerPort = -1;
@@ -578,6 +591,11 @@ void CMOOSDB::UpdateDBTimeVars()
 
 }
 
+bool CMOOSDB::IsRelayClient(const std::string & sClient)
+{
+    return m_RelayClients.find(sClient)!=m_RelayClients.end();
+}
+
 /**this will be called each time a new packet is recieved*/
 bool CMOOSDB::OnRxPkt(const std::string & sClient,MOOSMSG_LIST & MsgListRx,MOOSMSG_LIST & MsgListTx)
 {
@@ -586,6 +604,29 @@ bool CMOOSDB::OnRxPkt(const std::string & sClient,MOOSMSG_LIST & MsgListRx,MOOSM
     
     for(p = MsgListRx.begin();p!=MsgListRx.end();++p)
     {
+        //sClient is the name this socket handshook with, and it is unique for
+        //as long as the connection lasts.  Everything downstream treats
+        //m_sSrc as an identity: it is the key for AddSubscriber(),
+        //RemoveSubscriber(), AddMessageToClientBox() and the wildcard filter
+        //map, and it is what is reported as the writer of a variable.  Taking
+        //it from the payload lets any client register, unregister and publish
+        //as any other, so take it from the connection instead.
+        //
+        //Relays are the one legitimate exception: pShare and pMOOSBridge
+        //forward traffic which really did originate elsewhere, so they may
+        //keep a foreign source and community on a notification.
+        if(!sClient.empty())
+        {
+            const bool bRelayedNotify = (p->m_cMsgType==MOOS_NOTIFY)
+                                        && IsRelayClient(sClient);
+
+            if(!bRelayedNotify)
+            {
+                p->m_sSrc = sClient;
+                p->m_sOriginatingCommunity = m_sCommunityName;
+            }
+        }
+
         ProcessMsg(*p,MsgListTx);
     }
     
