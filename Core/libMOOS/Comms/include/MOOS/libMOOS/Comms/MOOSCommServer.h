@@ -61,6 +61,11 @@ architecture and typically is of no interest to the component developer. It main
 the connected clients and their names. It simultaneously listens on all sockets for calling clients
 and then calls a user supplied call back to handle the request. This class is only used by the
 CMOOSDB application*/
+//how long, in seconds, a connecting client has to complete the handshake.
+//The handshake runs on the accept thread, so this bounds how long one peer
+//can delay every other client's connection.
+#define MOOS_SERVER_HANDSHAKE_TIMEOUT 5
+
 class CMOOSCommServer  : public CMOOSCommObject
 {
 public:
