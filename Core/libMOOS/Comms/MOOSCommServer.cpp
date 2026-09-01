@@ -919,10 +919,18 @@ bool CMOOSCommServer::IsUniqueName(string &sClientName)
 bool CheckProtocol(XPCTcpSocket *pNewClient)
 {
     char sProtocol[MOOS_PROTOCOL_STRING_BUFFER_SIZE+1] = {};
-    int nRead = pNewClient->iRecieveMessage(sProtocol, MOOS_PROTOCOL_STRING_BUFFER_SIZE );
+
+    //this read happens on the single accept thread, so it must not be
+    //allowed to block for ever.  A peer which connects and then sends
+    //nothing would otherwise park the whole server here and no other
+    //client could join.  Use the same budget the name exchange below uses.
+    int nRead = pNewClient->iReadMessageWithTimeOut(sProtocol,
+                        MOOS_PROTOCOL_STRING_BUFFER_SIZE,
+                        MOOS_SERVER_HANDSHAKE_TIMEOUT);
     if (nRead <=0)
     {
-        return MOOSFail("Client disconnected during wire protocol transmission.\n"
+        return MOOSFail("Client disconnected or timed out during wire protocol "
+                        "transmission.\n"
                         "Make sure the client and MOOSDB are linking against a "
                         "MOOSLIB which uses the same protocol.\n");
 
@@ -955,7 +963,7 @@ bool CMOOSCommServer::HandShake(XPCTcpSocket *pNewClient)
 			throw CMOOSException("protocol error");
 		}	
 		
-        if(ReadMsg(pNewClient,Msg,5))
+        if(ReadMsg(pNewClient,Msg,MOOS_SERVER_HANDSHAKE_TIMEOUT))
         {
             double dfClientTime = Msg.m_dfTime;
 
