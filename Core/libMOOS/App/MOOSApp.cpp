@@ -215,6 +215,7 @@ void CMOOSApp::PrintDefaultCommandLineSwitches()
 	std::cout<<"  --moos_quiet                : don't print banner information \n";
 	std::cout<<"  --moos_quit_on_iterate_fail : quit if iterate fails \n";
 	std::cout<<"  --moos_no_colour            : disable colour printing \n";
+    std::cout<<"  --moos_key=<str>            : shared key presented to the MOOSDB \n";
     std::cout<<"  --moos_suicide_disable      : disable suicide monitoring \n";
     std::cout<<"  --moos_suicide_print        : print suicide conditions \n";
 
@@ -624,6 +625,14 @@ bool CMOOSApp::SetQuiet(bool bQ)
 {
 	m_bQuiet = bQ;
 	m_Comms.SetQuiet(m_bQuiet);
+
+	//if this community's MOOSDB asks for a shared key, present it
+	std::string sSharedKey;
+	if(GetParameterFromCommandLineOrConfigurationFile("moos_key",sSharedKey) ||
+	   m_MissionReader.GetValue("ServerKey",sSharedKey))
+	{
+		m_Comms.SetSharedKey(sSharedKey);
+	}
 	return true;
 }
 

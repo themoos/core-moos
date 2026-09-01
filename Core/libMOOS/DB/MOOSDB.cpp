@@ -314,6 +314,13 @@ bool CMOOSDB::Run(int argc,  char * argv[] )
     P.GetVariable("--moos_port",m_nPort);
     
     ///////////////////////////////////////////////////////////
+    //a shared key which connecting clients must present.  Empty by default,
+    //which keeps the historical behaviour of admitting anyone.
+    m_sSharedKey.clear();
+    m_MissionReader.GetValue("ServerKey",m_sSharedKey);
+    P.GetVariable("--moos_key",m_sSharedKey);
+
+    ///////////////////////////////////////////////////////////
     //is there an indication in the mission file that a webserver should run?
 
     int  nWebServerPort = -1;
@@ -432,6 +439,20 @@ bool CMOOSDB::Run(int argc,  char * argv[] )
     }
 
     m_pCommServer->SetQuiet(m_bQuiet);
+
+    //admission control.  Without a key the DB admits anyone who speaks the
+    //wire protocol, which is the historical behaviour, so say so once.
+    m_pCommServer->SetSharedKey(m_sSharedKey);
+    if(m_sSharedKey.empty())
+    {
+        if(!m_bQuiet)
+        {
+            std::cout<<MOOS::ConsoleColours::Yellow();
+            std::cout<<"  Warning: no ServerKey is set, so any host which can\n"
+                       "  reach this port may read and write every variable.\n";
+            std::cout<<MOOS::ConsoleColours::reset();
+        }
+    }
 
     m_pCommServer->SetOnRxCallBack(OnRxPktCallBack,this);
 

@@ -80,6 +80,14 @@ public:
     */
     void SetOnRxCallBack(bool (*pfn)(const std::string  & sClient,MOOSMSG_LIST & MsgListRx,MOOSMSG_LIST & MsgListTx,void * pParam),void * pParam);
 
+    /** Require every connecting client to present this shared key during the
+     * handshake.  An empty key (the default) keeps the historical behaviour of
+     * admitting anyone who speaks the protocol. */
+    void SetSharedKey(const std::string & sKey);
+
+    /** the shared key clients must present, empty if admission is open */
+    std::string GetSharedKey();
+
     /** Set the disconnect message call back handler.  The supplied call back must be of the form
     static bool MyCallBack(std::string  & sClient,, void * pParam).
     @param sClient   Name of client at the end of the socket sending this Pkt
@@ -301,6 +309,9 @@ protected:
 
     /// name of community being served
     std::string  m_sCommunityName;
+
+    /** shared key a client must present in its handshake, empty to disable */
+    std::string  m_sSharedKey;
     
     //something to help with CommandLine parseing
     MOOS::CommandLineParser m_CommandLineParser;

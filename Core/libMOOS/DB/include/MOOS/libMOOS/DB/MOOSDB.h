@@ -135,6 +135,9 @@ protected:
 private:
     std::string m_sDBName;
     std::string m_sCommunityName;
+
+    /** shared key connecting clients must present, empty for open admission */
+    std::string m_sSharedKey;
     CMOOSFileReader m_MissionReader;
     int m_nPort;
     double m_dfStartTime;

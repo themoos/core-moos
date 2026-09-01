@@ -1137,6 +1137,10 @@ bool CMOOSCommClient::HandShake()
 		//a little bit of handshaking..we need to say who we are
 		CMOOSMsg Msg(MOOS_DATA,HandShakeKey(),(char *)m_sMyName.c_str());
 
+		//present the shared key if this client has been given one.  Servers
+		//which are not configured with a key ignore the field.
+		Msg.m_sSrcAux = m_sSharedKey;
+
 		SendMsg(m_pSocket,Msg);
 
 		CMOOSMsg WelcomeMsg;

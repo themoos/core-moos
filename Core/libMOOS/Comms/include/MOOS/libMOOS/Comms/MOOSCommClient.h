@@ -279,6 +279,10 @@ public:
     /** used to control how verbose the connection process is */
     void SetQuiet(bool bQ){m_bQuiet = bQ;};
 
+    /** the shared key this client presents to the server during the
+     * handshake.  Leave unset unless the server asks for one. */
+    void SetSharedKey(const std::string & sKey){m_sSharedKey = sKey;};
+
     /** used to control whether local clock skew (used by MOOSTime())  is se via the server at the other
      end of this connection */
     void DoLocalTimeCorrection(bool b){m_bDoLocalTimeCorrection = b;};
@@ -487,6 +491,9 @@ protected:
     /** name of MOOS process
     @see Init*/
     std::string m_sMyName;
+
+    /** shared key presented during the handshake, empty if none */
+    std::string m_sSharedKey;
     
     /** Mutex around Outgoing mail box 
     @see CMOOSLock

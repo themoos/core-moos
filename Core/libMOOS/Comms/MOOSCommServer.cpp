@@ -941,6 +941,30 @@ bool CheckProtocol(XPCTcpSocket *pNewClient)
 }
 
 
+void CMOOSCommServer::SetSharedKey(const std::string & sKey)
+{
+    m_sSharedKey = sKey;
+}
+
+std::string CMOOSCommServer::GetSharedKey()
+{
+    return m_sSharedKey;
+}
+
+//compare in a way which does not leak the position of the first difference
+static bool KeysMatch(const std::string & a, const std::string & b)
+{
+    if(a.size()!=b.size())
+        return false;
+
+    unsigned char nDiff = 0;
+    for(size_t i = 0; i<a.size(); i++)
+        nDiff |= (unsigned char)(a[i]^b[i]);
+
+    return nDiff==0;
+}
+
+
 bool CMOOSCommServer::HandShake(XPCTcpSocket *pNewClient)
 {
     CMOOSMsg Msg;
@@ -960,6 +984,16 @@ bool CMOOSCommServer::HandShake(XPCTcpSocket *pNewClient)
             double dfClientTime = Msg.m_dfTime;
 
             dfSkew = MOOSTime()-dfClientTime;
+
+            //if this server has been given a shared key then the client must
+            //present it before it is admitted.  The key travels in the
+            //handshake message's auxiliary field, which is unused there.
+            if(!m_sSharedKey.empty() && !KeysMatch(Msg.m_sSrcAux,m_sSharedKey))
+            {
+                PoisonClient(pNewClient,"incorrect or missing server key");
+
+                return false;
+            }
 
             if(IsUniqueName(Msg.m_sVal))
             {
