@@ -196,16 +196,25 @@ bool CHTTPConnection::ReadRequest()
         HandlePoke(sFormContents);
     }
 
-    //now read in rest of header lines
+    //now read in rest of header lines.  A client can send header lines for
+    //ever, so stop after a sane number of them.
+    int nHeaders = 0;
     do{
         //fetch a line but with speed as we know a request is being formed
-        if(ReadLine(sLine))
+        if(!ReadLine(sLine))
+            break;
+
+        //MOOSTrace("Rx: %s\n", sLine.c_str());
+        if(!sLine.empty())
         {
-            //MOOSTrace("Rx: %s\n", sLine.c_str());
-            if(!sLine.empty())
+            //we are in a header so parse a line
+            m_Request.AddHeader(sLine);
+
+            if(++nHeaders>=MOOS_HTTP_MAX_HEADERS)
             {
-                //we are in a header so parse a line
-                m_Request.AddHeader(sLine);
+                MOOSTrace("HTTP request has more than %d headers - abandoning\n",
+                          MOOS_HTTP_MAX_HEADERS);
+                return false;
             }
         }
     }while(sLine.size());
@@ -237,12 +246,25 @@ bool CHTTPConnection::ReadLine(std::string & sLine)
         char t = '\0';
         while(1)
         {
-            int nRead = m_pSocket->iRecieveMessage(&t,sizeof(t),0);
+            //a peer which connects and then goes quiet must not hold this
+            //thread for ever
+            int nRead = m_pSocket->iReadMessageWithTimeOut(&t,sizeof(t),
+                                            MOOS_HTTP_READ_TIMEOUT,0);
             if(nRead==1)
             {
                 if(t!='\r')
                 {
                     sLine+=t;
+
+                    //and it must not be able to grow this string without bound
+                    //by never sending a carriage return
+                    if(sLine.size()>=MOOS_HTTP_MAX_LINE)
+                    {
+                        MOOSTrace("HTTP request line longer than %d bytes"
+                                  " - abandoning\n",MOOS_HTTP_MAX_LINE);
+                        sLine.clear();
+                        return false;
+                    }
                 }
                 else
                 {

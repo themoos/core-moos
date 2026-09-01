@@ -33,6 +33,10 @@ class CMOOSCommClient;
 
 
 
+//how many HTTP connections may be in flight at once.  Each one holds a thread
+//and a file descriptor inside the MOOSDB process.
+#define MOOS_HTTP_MAX_CONNECTIONS 32
+
 class CMOOSDBHTTPServer
 {
 public:
