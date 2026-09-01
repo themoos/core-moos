@@ -63,6 +63,13 @@ CMOOSCommPkt::~CMOOSCommPkt()
 
 
 bool CMOOSCommPkt::InflateTo(int nNewStreamSize) {
+
+    //a negative size can never be honoured - refuse rather than silently
+    //leaving the stream at its current (small) size and reporting success
+    if (nNewStreamSize < 0) {
+        return false;
+    }
+
     //maybe there is nothing to do....
     if (nNewStreamSize <= m_nStreamSpace) {
         return true;
@@ -94,6 +101,15 @@ bool CMOOSCommPkt::OnBytesWritten(unsigned char * /*PositionWrittento*/,int nDat
             //look to swap byte order if this machine is Big End in
             if (!IsLittleEndian()) {
                 m_nMsgLen = SwapByteOrder<int> (m_nMsgLen);
+            }
+
+            //the length is read straight off the wire into a signed int and
+            //is then used both to size the stream and, via GetBytesRequired(),
+            //as the length handed to recv().  A negative value is not a short
+            //packet, it is an unusable one - reject the packet here so it can
+            //never reach either of those.
+            if (m_nMsgLen < 0) {
+                return false;
             }
 
             if(!InflateTo(m_nMsgLen))
