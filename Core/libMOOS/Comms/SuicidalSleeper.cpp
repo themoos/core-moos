@@ -42,7 +42,11 @@ bool SuicidalSleeper::_dispatch_(void * pParam)
 
 std::string SuicidalSleeper::GetDefaultPassPhrase()
 {
-    return "elks have been know to waltz";
+    //deliberately empty.  The phrase is the only thing standing between a
+    //multicast datagram and exit(0) in every MOOS process which can hear it,
+    //so it cannot have a value that ships in the source.  Run() refuses to
+    //start until a phrase has actually been set.
+    return "";
 }
 
 std::string SuicidalSleeper::GetDefaultMulticastAddress()
@@ -109,6 +113,13 @@ int SuicidalSleeper::GetPort()
 
 bool SuicidalSleeper::Run()
 {
+    if(pass_phrase_.empty())
+    {
+        //without a phrase any host on the multicast group could kill this
+        //process, so do not listen at all
+        return false;
+    }
+
     thread_.Initialise(_dispatch_, this);
     return thread_.Start();
 }

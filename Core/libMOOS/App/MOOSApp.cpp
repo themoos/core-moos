@@ -205,7 +205,7 @@ void CMOOSApp::PrintDefaultCommandLineSwitches()
 	std::cout<<"  --moos_time_warp=<number>   : set time warp \n";
     std::cout<<"  --moos_suicide_channel=<str>: suicide monitoring channel (IP address) \n";
     std::cout<<"  --moos_suicide_port=<int>   : suicide monitoring port  \n";
-    std::cout<<"  --moos_suicide_phrase=<str> : suicide pass phrase  \n";
+    std::cout<<"  --moos_suicide_phrase=<str> : suicide pass phrase (required to enable suicide monitoring) \n";
 
 	std::cout<<"\nflags:\n";
 	std::cout<<"  --moos_iterate_no_comms     : enable iterate without comms \n";
@@ -495,14 +495,22 @@ bool CMOOSApp::Configure()
         std::cerr<<"suicide terms and conditions are:\n";
         std::cerr<<" channel  "<<m_SuicidalSleeper.GetChannel()<<"\n";
         std::cerr<<" port     "<<m_SuicidalSleeper.GetPort()<<"\n";
-        std::cerr<<" phrase   \""<<m_SuicidalSleeper.GetPassPhrase()<<"\"\n";
+        if(m_SuicidalSleeper.GetPassPhrase().empty())
+        {
+            std::cerr<<" phrase   (not set) - suicide monitoring is off."
+                       "  Set moos_suicide_phrase to enable it.\n";
+        }
+        else
+        {
+            std::cerr<<" phrase   \""<<m_SuicidalSleeper.GetPassPhrase()<<"\"\n";
+        }
     }
 
     //are we being told to disable suicide?
     if(!GetFlagFromCommandLineOrConfigurationFile("moos_suicide_disable"))
     {
-
-        //no - then allow it....
+        //no - then allow it, but only if a pass phrase has been configured.
+        //Run() returns false and listens to nothing when it has not.
         m_SuicidalSleeper.SetName(GetAppName());
         m_SuicidalSleeper.Run();
     }
